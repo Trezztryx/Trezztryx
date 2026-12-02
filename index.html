@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tagihan QRIS</title>
+<!-- draft without direction | ENERGY 1 / RHYTHM 1 / MOTION 1 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--bg:#F2F4F6;--card:#fff;--ink:#16212B;--mute:#566574;--line:#C9D1D8;--accent:#C8102E;--ok:#16794A;--bad:#A3281B}
+@media (prefers-color-scheme:dark){:root{--bg:#10171D;--card:#18222B;--ink:#E8EDF1;--mute:#9AABB9;--line:#32414D;--accent:#D6203F;--ok:#5CCB92;--bad:#F08C7E}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;padding:24px 16px;min-height:100vh;display:flex;justify-content:center;align-items:flex-start;background:var(--bg);color:var(--ink);font:400 16px/1.5 "Plus Jakarta Sans",system-ui,sans-serif}
+main{width:100%;max-width:420px}
+h1{font-size:1.5rem;font-weight:800;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+label{display:block;font-weight:600;margin:0 0 6px}
+.opt{font-weight:400;color:var(--mute)}
+.amt{display:flex;align-items:baseline;gap:8px;border-bottom:2px solid var(--line);padding-bottom:4px}
+.amt:focus-within{border-color:var(--accent)}
+.amt span{font-size:1.5rem;font-weight:600;color:var(--mute)}
+.amt input{width:100%;padding:0;border:0;outline:0;background:none;color:var(--ink);font-family:inherit;font-size:2.5rem;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 20px}
+.chips button{padding:6px 12px;font:inherit;font-weight:600;color:var(--ink);background:none;border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.chips button:hover{border-color:var(--ink)}
+#note{width:100%;padding:10px 12px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px}
+.primary{width:100%;margin-top:20px;padding:14px;font:inherit;font-weight:800;color:#fff;background:var(--accent);border:0;border-radius:999px;cursor:pointer}
+.primary:hover{filter:brightness(1.1)}
+.primary:disabled{opacity:.6;cursor:wait}
+.btn,.ghost{display:block;width:100%;margin-top:10px;padding:12px;text-align:center;text-decoration:none;font:inherit;font-weight:600;color:var(--ink);background:none;border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.btn:hover,.ghost:hover{border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.err{margin:14px 0 0;color:var(--bad);font-weight:600}
+.lead{margin:0;color:var(--mute)}
+.total{margin:0;font-size:2.25rem;font-weight:800;font-variant-numeric:tabular-nums}
+.break{margin:2px 0 16px;color:var(--mute);font-size:.875rem}
+.qr{width:100%;max-width:280px;aspect-ratio:1;margin:0 auto 16px;padding:10px;display:grid;place-items:center;text-align:center;background:#fff;color:#16212B;border-radius:8px;font-size:.875rem}
+.q{width:100%;height:100%;object-fit:contain}
+.state{margin:0;text-align:center;font-weight:800}
+.state.ok{color:var(--ok)}
+.state.bad{color:var(--bad)}
+.left{margin:2px 0 8px;text-align:center;color:var(--mute);font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<main>
+  <h1>Tagihan QRIS</h1>
+  <p class="sub">Isi nominal, QRIS langsung dibuat.</p>
+
+  <form id="form" class="card" novalidate>
+    <label for="amt">Nominal</label>
+    <div class="amt"><span aria-hidden="true">Rp</span><input id="amt" inputmode="numeric" autocomplete="off" placeholder="0" autofocus></div>
+    <div class="chips" role="group" aria-label="Nominal cepat">
+      <button type="button" data-v="10000">10.000</button>
+      <button type="button" data-v="25000">25.000</button>
+      <button type="button" data-v="50000">50.000</button>
+      <button type="button" data-v="100000">100.000</button>
+    </div>
+    <label for="note">Catatan <span class="opt">(boleh kosong)</span></label>
+    <input id="note" maxlength="100" placeholder="Misal: pembelian paket">
+    <p id="err" class="err" role="alert" hidden></p>
+    <button id="go" class="primary">Buat QRIS</button>
+  </form>
+
+  <section id="pay" class="card" hidden>
+    <p class="lead">Bayar tepat</p>
+    <p id="total" class="total"></p>
+    <p id="break" class="break"></p>
+    <div id="qr" class="qr"></div>
+    <p id="state" class="state" role="status"></p>
+    <p id="left" class="left"></p>
+    <a id="payurl" class="btn" target="_blank" rel="noopener">Buka halaman bayar</a>
+    <button id="again" type="button" class="ghost">Buat QRIS baru</button>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const rp = n => 'Rp' + Number(n).toLocaleString('id-ID');
+const amt = $('#amt'), form = $('#form'), pay = $('#pay'), err = $('#err'), go = $('#go');
+let inv, tick, poll;
+
+amt.addEventListener('input', () => {
+  const d = amt.value.replace(/\D/g, '').slice(0, 8);
+  amt.value = d ? Number(d).toLocaleString('id-ID') : '';
+});
+document.querySelectorAll('.chips button').forEach(b => b.onclick = () => {
+  amt.value = Number(b.dataset.v).toLocaleString('id-ID');
+  amt.focus();
+});
+
+const fail = m => { err.textContent = m; err.hidden = false; };
+
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  err.hidden = true;
+  const amount = parseInt(amt.value.replace(/\D/g, ''), 10);
+  if (!amount) return fail('Isi nominal dulu, misalnya 25.000.');
+  go.disabled = true; go.textContent = 'Membuat QRIS...';
+  try {
+    const r = await fetch('/api/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount, note: $('#note').value.trim() })
+    });
+    const j = await r.json(), d = j.data || j.invoice || j;
+    if (!r.ok || !d.id) throw new Error(j.error || j.message || 'QRIS gagal dibuat. Coba lagi sebentar lagi.');
+    show(d);
+  } catch (x) {
+    fail(x instanceof TypeError ? 'Tidak bisa terhubung ke server. Cek koneksi lalu coba lagi.' : x.message);
+  }
+  go.disabled = false; go.textContent = 'Buat QRIS';
+});
+
+function show(d) {
+  inv = d;
+  form.hidden = true; pay.hidden = false;
+  $('#qr').hidden = false;
+  $('#total').textContent = rp(d.total || d.amount);
+  const parts = ['Nominal ' + rp(d.amount)];
+  if (d.fee) parts.push('biaya ' + rp(d.fee));
+  if (d.unique_code) parts.push('kode unik ' + d.unique_code);
+  $('#break').textContent = parts.join(', ');
+  drawQr(findQr(d));
+  const u = $('#payurl'); u.href = d.pay_url || '#'; u.hidden = !d.pay_url;
+  setState('Menunggu pembayaran', '');
+  clearInterval(tick); clearInterval(poll);
+  tick = setInterval(count, 1000); count();
+  poll = setInterval(check, 3000);
+}
+
+function findQr(o) {
+  for (const [k, v] of Object.entries(o || {})) {
+    if (typeof v === 'string' && v.length > 30 && /qr|emv|image/i.test(k)) return v;
+    if (v && typeof v === 'object') { const f = findQr(v); if (f) return f; }
+  }
+}
+
+function drawQr(v) {
+  const box = $('#qr'); box.replaceChildren();
+  const img = src => { const i = new Image(280, 280); i.className = 'q'; i.alt = 'Kode QRIS untuk dibayar'; i.src = src; box.append(i); };
+  if (v && /^(https?:|data:image|\/)/.test(v)) img(v);
+  else if (v && /^000201/.test(v) && window.QRCode) new QRCode(box, { text: v, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
+  else if (v && /^[A-Za-z0-9+/=]{200,}$/.test(v)) img('data:image/png;base64,' + v);
+  else box.textContent = 'Gambar QR tidak ada di balasan. Pakai tombol Buka halaman bayar.';
+}
+
+function setState(m, k) { const s = $('#state'); s.textContent = m; s.className = 'state ' + k; }
+
+function finish(k, m) {
+  clearInterval(tick); clearInterval(poll);
+  setState(m, k);
+  $('#qr').hidden = true; $('#payurl').hidden = true; $('#left').textContent = '';
+}
+
+function count() {
+  if (!inv.expires_at) return;
+  const s = Math.max(0, Math.round((new Date(inv.expires_at) - Date.now()) / 1000));
+  if (!s) return finish('bad', 'QRIS kedaluwarsa. Buat yang baru.');
+  $('#left').textContent = 'Berlaku ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' lagi';
+}
+
+async function check() {
+  try {
+    const r = await fetch('/api/status?id=' + encodeURIComponent(inv.id));
+    const j = await r.json(), d = j.data || j;
+    const st = String(d.status || '').toLowerCase();
+    if (d.paid_at || /^(paid|success|settled|lunas)$/.test(st)) finish('ok', 'Pembayaran diterima.');
+    else if (/^(expired|cancelled|canceled|failed)$/.test(st)) finish('bad', 'QRIS kedaluwarsa. Buat yang baru.');
+  } catch {}
+}
+
+$('#again').onclick = () => {
+  clearInterval(tick); clearInterval(poll);
+  pay.hidden = true; form.hidden = false; form.reset(); amt.focus();
+};
+</script>
+</body>
+</html>
